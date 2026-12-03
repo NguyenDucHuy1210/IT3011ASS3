@@ -1,86 +1,134 @@
-from doi_soat import make_books, add_tx, reconcile_v1, reconcile_v2, benchmark
+from doi_soat import (
+    make_books,
+    money,
+    summary,
+    add_tx,
+    reconcile_v1,
+    reconcile_v2,
+    benchmark
+)
 
 
-def show_summary(he_thong, ngan_hang):
-    tong_ht = sum(tx[1] for tx in he_thong)
-    tong_ng = sum(tx[1] for tx in ngan_hang)
+def print_summary(system_book, bank_book):
+    system_summary = summary(system_book)
+    bank_summary = summary(bank_book)
 
-    print(f"Hệ thống: {len(he_thong)} giao dịch, tổng {tong_ht:,}đ")
-    print(f"Ngân hàng: {len(ngan_hang)} giao dịch, tổng {tong_ng:,}đ")
+    print(
+        f"Hệ thống: {system_summary['count']} giao dịch, "
+        f"tổng {money(system_summary['total'])}"
+    )
+
+    print(
+        f"Ngân hàng: {bank_summary['count']} giao dịch, "
+        f"tổng {money(bank_summary['total'])}"
+    )
 
 
-def print_result(result):
-    chi_he_thong, chi_ngan_hang, lech = result
+def print_reconcile_result(result):
+    only_system, only_bank, different_money = result
 
-    if chi_he_thong:
-        print("Chỉ có ở hệ thống: " + ", ".join(chi_he_thong))
-    else:
+    if len(only_system) == 0:
         print("Chỉ có ở hệ thống: (không có)")
-
-    if chi_ngan_hang:
-        print("Chỉ có ở ngân hàng: " + ", ".join(chi_ngan_hang))
     else:
+        print(
+            "Chỉ có ở hệ thống: "
+            + ", ".join(only_system)
+        )
+
+    if len(only_bank) == 0:
         print("Chỉ có ở ngân hàng: (không có)")
+    else:
+        print(
+            "Chỉ có ở ngân hàng: "
+            + ", ".join(only_bank)
+        )
 
-    if lech:
-        items = []
+    if len(different_money) == 0:
+        print("Lệch số tiền: (không có)")
+    else:
+        text = []
 
-        for code, amount_ht, amount_ng in lech:
-            items.append(
-                f"{code} hệ thống {amount_ht:,}đ, ngân hàng {amount_ng:,}đ"
+        for transaction in different_money:
+            text.append(
+                f"{transaction[0]} "
+                f"hệ thống {money(transaction[1])}, "
+                f"ngân hàng {money(transaction[2])}"
             )
 
-        print("Lệch số tiền: " + "; ".join(items))
-    else:
-        print("Lệch số tiền: (không có)")
+        print("Lệch số tiền: " + "; ".join(text))
 
 
-def add_transaction_menu(he_thong, ngan_hang):
-    print("1. Thêm vào hệ thống")
-    print("2. Thêm vào ngân hàng")
+def add_transaction_menu(system_book, bank_book):
+    print()
+    print("1. Thêm vào sổ hệ thống")
+    print("2. Thêm vào sổ ngân hàng")
 
-    choice = input("Chọn sổ: ")
+    choice = input("Chọn sổ (1-2): ")
 
     if choice == "1":
-        book = he_thong
+        book = system_book
     elif choice == "2":
-        book = ngan_hang
+        book = bank_book
     else:
         print("Lựa chọn không hợp lệ.")
         return
 
     code = input("Nhập mã giao dịch: ")
 
+    amount_text = input("Nhập số tiền: ")
+
     try:
-        amount = int(input("Nhập số tiền: "))
+        amount = int(amount_text)
     except ValueError:
         print("Số tiền phải là số nguyên dương.")
         return
 
-    try:
-        add_tx(book, code, amount)
-        print("Đã thêm giao dịch.")
-    except ValueError as e:
-        print(e)
+    success, message = add_tx(book, code, amount)
+
+    print(message)
 
 
-def reconcile_menu(he_thong, ngan_hang):
-    print("1. Giải pháp 1  2. Giải pháp 2")
+def reconcile_menu(system_book, bank_book):
+    print()
+    print("1. Giải pháp 1")
+    print("2. Giải pháp 2")
+
     choice = input("Chọn giải pháp: ")
 
     if choice == "1":
-        result = reconcile_v1(he_thong, ngan_hang)
+        result = reconcile_v1(system_book, bank_book)
     elif choice == "2":
-        result = reconcile_v2(he_thong, ngan_hang)
+        result = reconcile_v2(system_book, bank_book)
     else:
         print("Lựa chọn không hợp lệ.")
         return
 
-    print_result(result)
+    print_reconcile_result(result)
+
+
+def benchmark_menu():
+    results = benchmark()
+
+    print()
+    print("n | giải pháp 1 (ms) | giải pháp 2 (ms)")
+
+    for result in results:
+        v1_text = f"{result['v1_ms']:.2f}"
+        v2_text = f"{result['v2_ms']:.2f}"
+
+        if result["v1_ratio"] is not None:
+            v1_text += f" (x{result['v1_ratio']:.2f})"
+
+        if result["v2_ratio"] is not None:
+            v2_text += f" (x{result['v2_ratio']:.2f})"
+
+        print(
+            f"{result['n']} | {v1_text} | {v2_text}"
+        )
 
 
 def main():
-    he_thong, ngan_hang = make_books()
+    system_book, bank_book = make_books()
 
     while True:
         print()
@@ -94,18 +142,25 @@ def main():
         choice = input("Chọn chức năng (1-5): ")
 
         if choice == "1":
-            show_summary(he_thong, ngan_hang)
+            print_summary(system_book, bank_book)
+
         elif choice == "2":
-            add_transaction_menu(he_thong, ngan_hang)
+            add_transaction_menu(system_book, bank_book)
+
         elif choice == "3":
-            reconcile_menu(he_thong, ngan_hang)
+            reconcile_menu(system_book, bank_book)
+
         elif choice == "4":
-            benchmark()
+            benchmark_menu()
+
         elif choice == "5":
             print("Đã lưu biên bản đối soát. Tạm biệt!")
             break
+
         else:
-            print("Lựa chọn không hợp lệ, vui lòng nhập số từ 1 đến 5.")
+            print(
+                "Lựa chọn không hợp lệ, vui lòng nhập số từ 1 đến 5."
+            )
 
 
 if __name__ == "__main__":
